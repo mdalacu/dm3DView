@@ -1,0 +1,39 @@
+[package]
+name = "dm3dview"
+description = "dm3DView: fast viewer for 3D models (OBJ with texture, PLY, STL, 3MF, glTF/GLB, OFF, STEP)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "dm3DView"
+path = "src/main.rs"
+
+[dependencies]
+eframe = { version = "0.38", default-features = false, features = ["wgpu", "wayland", "x11", "default_fonts", "clipboard"] }
+# Monochrome emoji/icon font for the toolbar symbols (no system font scan at start-up).
+egui = { version = "0.38", default-features = false, features = ["monochrome_emoji_fonts"] }
+bytemuck = { version = "1", features = ["derive"] }
+glam = "0.33"
+rayon = "1"
+rustc-hash = "2"
+memchr = "2"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "bmp", "tga", "webp"] }
+gltf = { version = "1", default-features = false, features = ["utils", "names", "KHR_materials_pbrSpecularGlossiness", "KHR_texture_transform"] }
+draco-core = { version = "2.7", default-features = false, features = ["decoder", "point_cloud_decode", "edgebreaker_valence_decode", "legacy_bitstream_decode"] }
+meshopt = "0.7"
+base64 = "0.22"
+ufbx = "0.11"
+spade = "2.15"
+zip = { version = "4", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+quick-xml = "0.41"
+libc.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+view-nav.workspace = true
+
+[lints]
+workspace = true

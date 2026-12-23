@@ -1,0 +1,16 @@
+[package]
+name = "view-nav"
+description = "Mouse navigation in 3D views the way common CAD programs do it"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

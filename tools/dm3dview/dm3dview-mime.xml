@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 3D formats the shared MIME database lacks (PLY, OFF, STEP, FBX, AMF, point clouds), and .obj, which it also
+     claims for old TGIF drawings: a heavier glob makes it a 3D model. -->
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="model/x-ply">
+    <comment>PLY 3D model</comment>
+    <comment xml:lang="ro">Model 3D PLY</comment>
+    <generic-icon name="model"/>
+    <magic priority="60"><match type="string" offset="0" value="ply"/></magic>
+    <glob pattern="*.ply" weight="60"/>
+  </mime-type>
+  <mime-type type="model/x-off">
+    <comment>OFF 3D model</comment>
+    <comment xml:lang="ro">Model 3D OFF</comment>
+    <generic-icon name="model"/>
+    <glob pattern="*.off" weight="60"/>
+  </mime-type>
+  <mime-type type="model/step">
+    <comment>STEP CAD model</comment>
+    <comment xml:lang="ro">Model CAD STEP</comment>
+    <generic-icon name="model"/>
+    <magic priority="60"><match type="string" offset="0" value="ISO-10303-21"/></magic>
+    <glob pattern="*.step" weight="60"/>
+    <glob pattern="*.stp" weight="60"/>
+  </mime-type>
+  <mime-type type="model/x-fbx">
+    <comment>FBX 3D scene</comment>
+    <generic-icon name="model"/>
+    <magic priority="60"><match type="string" offset="0" value="Kaydara FBX Binary"/></magic>
+    <glob pattern="*.fbx" weight="60"/>
+  </mime-type>
+  <mime-type type="model/x-amf">
+    <comment>AMF 3D model</comment>
+    <generic-icon name="model"/>
+    <glob pattern="*.amf" weight="60"/>
+  </mime-type>
+  <mime-type type="model/x-point-cloud">
+    <comment>Point cloud (text)</comment>
+    <generic-icon name="model"/>
+    <glob pattern="*.xyz" weight="60"/>
+    <glob pattern="*.pts" weight="60"/>
+  </mime-type>
+  <mime-type type="model/obj">
+    <glob pattern="*.obj" weight="60"/>
+  </mime-type>
+</mime-info>
