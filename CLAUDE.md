@@ -1,6 +1,6 @@
 # dm3DView
 
-Fast 3D model viewer for Linux: Rust, eframe/egui, wgpu. Public repository, MIT.
+Fast 3D model viewer for Linux, also built for Windows: Rust, eframe/egui, wgpu. Public repository, MIT.
 
 ## Layout
 
@@ -10,10 +10,14 @@ Fast 3D model viewer for Linux: Rust, eframe/egui, wgpu. Public repository, MIT.
     not used with `--screenshot`).
   - `gpu.rs`: the renderer and its shaders; `model.rs`: the mesh every loader produces (millimetres), welding, ray casts.
   - `info.rs`, `analysis.rs`, `repair.rs`: information panel, measurements and topology, mesh repair.
+  - `sys.rs`: all that differs between Linux and Windows (folders, file dialog, local time, console); `build.rs`: icon and
+    version of the .exe.
   - `load/`: one file per format. `gltf_pack.rs` unpacks meshopt and Draco; `step/` is our own STEP reader (`parse`
     entities, `curve`, `surface`, `face` triangulation, `mod` assemblies, colours, units).
 - `crates/view-nav`: mouse styles of CAD programs. Ferret Studio, a separate program, uses this crate from this repository
   at a fixed commit and shares its preference file (`~/.config/ferret-studio/prefs.json`): keep its API and format stable.
+- `tools/build-windows.sh`: builds `target/windows/dm3DView.exe` on Linux with MinGW, one file without other libraries; its
+  icon is in `tools/windows/`, made from `tools/dm3dview/dm3dview.svg`.
 - `tools/install.sh`: builds, installs to /usr/local/bin, registers the file types (`tools/dm3dview/`).
 
 ## Decisions that are easy to undo by mistake

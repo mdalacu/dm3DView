@@ -1,6 +1,6 @@
 //! What the viewer remembers from one time to the next: the files opened last, the size of the
-//! window and how the user likes to look at things. Kept in ~/.config/dm3dview/state.json;
-//! losing it costs nothing.
+//! window and how the user likes to look at things. Kept in ~/.config/dm3dview/state.json
+//! (on Windows %APPDATA%\dm3dview\state.json); losing it costs nothing.
 
 use std::path::{Path, PathBuf};
 
@@ -36,11 +36,11 @@ impl Default for Prefs {
 }
 
 pub fn file() -> Option<PathBuf> {
-    let base = std::env::var_os("XDG_CONFIG_HOME")
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute())
-        .or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join(".config")))?;
-    Some(base.join("dm3dview/state.json"))
+    Some(
+        crate::sys::config_dir()?
+            .join("dm3dview")
+            .join("state.json"),
+    )
 }
 
 impl Prefs {

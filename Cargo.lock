@@ -505,6 +505,7 @@ dependencies = [
  "spade",
  "ufbx",
  "view-nav",
+ "windows-sys 0.61.2",
  "zip",
 ]
 

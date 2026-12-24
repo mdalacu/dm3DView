@@ -1,0 +1,79 @@
+# Builds dm3DView.exe the way tools/build-windows.sh does and tries it on a real Windows: the
+# tests, drawing with DirectX, the window, the file dialog, the icon. Started by hand, or by
+# pushing a branch named ci/...
+name: Windows
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["ci/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        what: [program, tests]
+    runs-on: ubuntu-24.04
+    # Its linker is new enough: the one of 24.04 spoils programs of Rust 1.101 (see the check in
+    # tools/build-windows.sh).
+    container: ubuntu:26.04
+    defaults:
+      run:
+        shell: bash
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compilers
+        run: |
+          apt-get update -q
+          DEBIAN_FRONTEND=noninteractive apt-get install -qy --no-install-recommends \
+            ca-certificates curl g++ libc6-dev g++-mingw-w64-x86-64
+          curl -sSf https://sh.rustup.rs | sh -s -- -y -q --profile minimal --target x86_64-pc-windows-gnu
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          "$HOME/.cargo/bin/rustc" --version; x86_64-w64-mingw32-ld --version | head -1
+      - name: Program
+        if: matrix.what == 'program'
+        run: |
+          mkdir out
+          tools/build-windows.sh --locked
+          cp target/windows/dm3DView.exe out/
+      - name: Tests
+        if: matrix.what == 'tests'
+        run: |
+          mkdir out
+          T=x86_64-pc-windows-gnu
+          cargo test --locked --workspace --target $T --no-run 2>&1 | tee log
+          # Where they are differs from one cargo to the next: it says so itself.
+          sed -n 's/.*Executable.*(\(.*\.exe\)).*/\1/p' log | xargs cp -t out
+          # Only the unoptimised tests need this one; the program itself does not.
+          cp "$(x86_64-w64-mingw32-g++ -print-file-name=libstdc++-6.dll)" \
+             "$(x86_64-w64-mingw32-g++ -print-file-name=libgcc_s_seh-1.dll)" out/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.what }}
+          path: out
+          if-no-files-found: error
+          retention-days: 14
+
+  windows:
+    needs: build
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: bin
+      - name: Try it
+        shell: pwsh
+        run: tools/windows/ci.ps1
+      - name: Pictures and reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-report
+          path: report
+          retention-days: 14

@@ -19,6 +19,7 @@ pub const WARN: Color32 = Color32::from_rgb(245, 166, 35);
 pub const BAD: Color32 = Color32::from_rgb(240, 84, 84);
 
 /// Tried in this order; egui's own font is used when none is installed.
+#[cfg(not(windows))]
 const FONTS: [&str; 7] = [
     "/usr/share/fonts/truetype/inter/Inter-Regular.ttf",
     "/usr/share/fonts/opentype/inter/Inter-Regular.otf",
@@ -27,6 +28,11 @@ const FONTS: [&str; 7] = [
     "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
     "/usr/share/fonts/noto/NotoSans-Regular.ttf",
     "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+];
+#[cfg(windows)]
+const FONTS: [&str; 2] = [
+    r"C:\Windows\Fonts\segoeui.ttf",
+    r"C:\Windows\Fonts\arial.ttf",
 ];
 
 pub fn install(ctx: &egui::Context) {

@@ -10,7 +10,7 @@ use glam::{Vec3, Vec4Swizzles};
 use crate::analysis::{self, Analysis};
 use crate::model::Up;
 use crate::ui::UNITS;
-use crate::{App, count, group, load, repair, theme};
+use crate::{App, count, group, load, repair, sys, theme};
 
 /// Density (g/cm³) of common filaments, for the weight of a solid (100 % infill) print.
 const FILAMENTS: [(&str, f64); 4] = [("PLA", 1.24), ("PETG", 1.27), ("ABS", 1.04), ("TPU", 1.21)];
@@ -41,15 +41,7 @@ fn mm(v: f32) -> String {
 /// "2026-12-23 18:40", in the time zone of the computer.
 fn local_time(t: std::time::SystemTime) -> Option<String> {
     let s = t.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs();
-    let s = libc::time_t::try_from(s).ok()?;
-    // SAFETY: a tm is plain numbers; localtime_r fills it or returns null.
-    let tm = unsafe {
-        let mut tm: libc::tm = std::mem::zeroed();
-        if libc::localtime_r(&s, &mut tm).is_null() {
-            return None;
-        }
-        tm
-    };
+    let tm = sys::local_tm(s.try_into().ok()?)?;
     Some(format!(
         "{}-{:02}-{:02} {:02}:{:02}",
         tm.tm_year + 1900,
@@ -439,7 +431,7 @@ impl App {
             .unwrap_or_else(|| "model".into());
         // Beside the file; in the home folder if one may not write there.
         let mut dirs = vec![l.path.parent().map(Path::to_path_buf).unwrap_or_default()];
-        dirs.extend(std::env::var_os("HOME").map(PathBuf::from));
+        dirs.extend(sys::home());
         let mut msg = format!("could not save {stem}-{suffix}.stl");
         for d in dirs {
             let Some(p) = free_name(&d, &format!("{stem}-{suffix}")) else {

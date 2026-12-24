@@ -6,6 +6,9 @@
 //! cursor, double click centres on the point under the cursor (on empty space: whole model),
 //! Ctrl + drag turns the model itself on the reference plate (1 cm grid), which stays put.
 
+// On Windows: no black console window beside ours (see `sys::console`).
+#![cfg_attr(windows, windows_subsystem = "windows")]
+
 mod analysis;
 mod gpu;
 mod info;
@@ -13,6 +16,7 @@ mod load;
 mod model;
 mod prefs;
 mod repair;
+mod sys;
 mod theme;
 mod ui;
 
@@ -696,35 +700,12 @@ impl App {
             .loaded
             .as_ref()
             .and_then(|l| l.path.parent().map(Path::to_path_buf))
-            .or_else(|| std::env::var_os("HOME").map(PathBuf::from))
+            .or_else(sys::home)
             .unwrap_or_else(|| PathBuf::from("."));
-        let pats: Vec<String> = load::EXTENSIONS
-            .iter()
-            .map(|e| format!("*.{e} *.{}", e.to_uppercase()))
-            .collect();
-        let pats = pats.join(" ");
         let (tx, rx) = mpsc::channel();
         let c = ctx.clone();
         std::thread::spawn(move || {
-            let kde = std::process::Command::new("kdialog")
-                .arg("--getopenfilename")
-                .arg(&dir)
-                .arg(format!("{pats}|3D models"))
-                .output();
-            let out = match kde {
-                Ok(o) => Some(o),
-                Err(_) => std::process::Command::new("zenity")
-                    .args(["--file-selection", "--title=Open a 3D model"])
-                    .arg(format!("--filename={}/", dir.display()))
-                    .arg(format!("--file-filter=3D models | {pats}"))
-                    .output()
-                    .ok(),
-            };
-            let p = out
-                .filter(|o| o.status.success())
-                .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-                .filter(|s| !s.is_empty())
-                .map(PathBuf::from);
+            let p = sys::pick_file(&dir, load::EXTENSIONS);
             let _ = tx.send(p);
             c.request_repaint();
         });
@@ -745,7 +726,7 @@ impl App {
             let stem = l.path.file_stem()?.to_string_lossy().into_owned();
             let dirs = [
                 l.path.parent().map(Path::to_path_buf),
-                std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Pictures")),
+                sys::home().map(|h| h.join("Pictures")),
             ];
             dirs.into_iter().flatten().find_map(|d| {
                 let p = (1..1000)
@@ -1721,7 +1702,20 @@ impl eframe::App for App {
 }
 
 fn main() -> eframe::Result<()> {
+    let done = run();
+    #[cfg(windows)]
+    if let Err(e) = &done {
+        if sys::other_graphics() {
+            return Ok(());
+        }
+        sys::complain(e);
+    }
+    done
+}
+
+fn run() -> eframe::Result<()> {
     let started = Instant::now();
+    sys::console();
     let raw: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
     // Options are plain text; a file name need not be.
     let args: Vec<String> = raw
@@ -1858,12 +1852,21 @@ fn main() -> eframe::Result<()> {
             }
         });
     }
+    let viewport = egui::ViewportBuilder::default()
+        .with_title(&title)
+        .with_app_id("dm3dview")
+        .with_inner_size(size)
+        .with_drag_and_drop(true);
+    // On Linux the desktop finds the icon by the name of the program.
+    #[cfg(windows)]
+    let viewport = match eframe::icon_data::from_png_bytes(include_bytes!(
+        "../../../tools/windows/dm3dview.png"
+    )) {
+        Ok(icon) => viewport.with_icon(icon),
+        Err(_) => viewport,
+    };
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_title(&title)
-            .with_app_id("dm3dview")
-            .with_inner_size(size)
-            .with_drag_and_drop(true),
+        viewport,
         wgpu_options,
         ..Default::default()
     };

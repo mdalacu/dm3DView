@@ -35,5 +35,9 @@ serde.workspace = true
 serde_json.workspace = true
 view-nav.workspace = true
 
+[target.'cfg(windows)'.dependencies]
+# The version eframe uses too.
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Console", "Win32_UI_Controls_Dialogs", "Win32_UI_WindowsAndMessaging"] }
+
 [lints]
 workspace = true
