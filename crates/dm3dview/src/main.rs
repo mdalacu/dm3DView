@@ -218,8 +218,11 @@ struct App {
     /// With the info panel open, draw the open edges (red) and the over-shared ones (yellow)
     /// on the model.
     show_defects: bool,
-    /// Model generation whose defect edges the renderer holds.
-    edges_for: Option<u64>,
+    /// All of them, however many there are.
+    all_defects: bool,
+    /// Model generation whose defect edges the renderer holds, whether all, and how many.
+    edges_for: Option<(u64, bool)>,
+    edges_drawn: usize,
     /// Parallel projection (no perspective): equal lengths look equal wherever they are.
     ortho: bool,
     /// Lay-flat tool: the next click on the model puts that face down on the plate.
@@ -298,7 +301,9 @@ impl App {
             repaired: None,
             auto_repair: false,
             show_defects: true,
+            all_defects: false,
             edges_for: None,
+            edges_drawn: 0,
             ortho: false,
             lay_flat: false,
             auto_lay: None,
@@ -790,6 +795,7 @@ impl App {
                 self.turn = glam::Quat::IDENTITY;
                 self.section = None;
                 self.unit_asked = false;
+                self.all_defects = false;
                 let angles = first.then_some((30f32.to_radians(), 25f32.to_radians()));
                 self.cam = self.framed(angles);
                 self.anim = None;
@@ -1009,11 +1015,15 @@ impl App {
                 // The defect edges, once the analysis of this model is there.
                 let defects = self.info && self.show_defects;
                 if defects
-                    && self.edges_for != Some(self.gen_)
+                    && self.edges_for != Some((self.gen_, self.all_defects))
                     && let Some((_, a)) = self.analysis.as_ref().filter(|(g, _)| *g == self.gen_)
                 {
-                    r.set_edges(&rs.device, &a.defects);
-                    self.edges_for = Some(self.gen_);
+                    let most = match self.all_defects {
+                        true => usize::MAX,
+                        false => analysis::DEFECTS_DRAWN,
+                    };
+                    self.edges_drawn = r.set_edges(&rs.device, &a.defects_to_draw(most));
+                    self.edges_for = Some((self.gen_, self.all_defects));
                 }
                 let ppp = ui.ctx().pixels_per_point();
                 let px = [
@@ -1063,7 +1073,7 @@ impl App {
                         c.extend(self.radius * 1.5).into()
                     }),
                 };
-                let edges = defects && self.edges_for == Some(self.gen_);
+                let edges = defects && self.edges_for.is_some_and(|e| e.0 == self.gen_);
                 let over = gpu::Overlays {
                     wire: self.wire,
                     lines: self.lines,

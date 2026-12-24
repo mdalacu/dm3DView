@@ -10,7 +10,7 @@ use glam::{Vec3, Vec4Swizzles};
 use crate::analysis::{self, Analysis};
 use crate::model::Up;
 use crate::ui::UNITS;
-use crate::{App, count, group, load, repair, sys, theme};
+use crate::{App, count, gpu, group, load, repair, sys, theme};
 
 /// Density (g/cm³) of common filaments, for the weight of a solid (100 % infill) print.
 const FILAMENTS: [(&str, f64); 4] = [("PLA", 1.24), ("PETG", 1.27), ("ABS", 1.04), ("TPU", 1.21)];
@@ -36,6 +36,34 @@ fn mm(v: f32) -> String {
     } else {
         format!("{v:.2} mm")
     }
+}
+
+/// The same text with spaces that do not end a line between a number and what it counts
+/// ("50 %"), and inside the short items of a list ("PLA 9 g").
+fn unbroken(s: &str) -> String {
+    const FIXED: &str = "\u{a0}";
+    let items: Vec<String> = s
+        .split(" · ")
+        .map(|item| {
+            if s.contains(" · ") && item.chars().count() <= 14 {
+                return item.replace(' ', FIXED);
+            }
+            let mut out = String::with_capacity(item.len() + 8);
+            let mut chars = item.chars().peekable();
+            let mut last = ' ';
+            while let Some(c) = chars.next() {
+                let unit = |n: &char| *n == '%' || n.is_alphabetic();
+                if c == ' ' && last.is_ascii_digit() && chars.peek().is_some_and(unit) {
+                    out.push_str(FIXED);
+                } else {
+                    out.push(c);
+                }
+                last = c;
+            }
+            out
+        })
+        .collect();
+    items.join(&format!("{FIXED}· "))
 }
 
 /// "2026-12-23 18:40", in the time zone of the computer.
@@ -471,11 +499,11 @@ impl App {
 
     /// The switch that shows the open and over-shared edges on the model.
     fn defects_ui(&mut self, ui: &mut egui::Ui) {
-        let Some((open, shared, shown)) = self
+        let Some((open, shared)) = self
             .analysis
             .as_ref()
             .filter(|(g, _)| *g == self.gen_)
-            .map(|(_, a)| (a.open_edges, a.nonmanifold_edges, a.defects.len()))
+            .map(|(_, a)| (a.open_edges, a.nonmanifold_edges))
         else {
             return;
         };
@@ -505,8 +533,19 @@ impl App {
                 );
             }
         });
-        if shown < open + shared {
-            ui.label(RichText::new(format!("the first {} of them are drawn", group(shown))).weak());
+        let n = open + shared;
+        if self.show_defects && n > analysis::DEFECTS_DRAWN {
+            ui.checkbox(&mut self.all_defects, format!("Draw all {}", group(n)))
+                .on_hover_text(format!(
+                    "takes {} MB of the graphics card's memory, and turning the model may get slower",
+                    group((n * gpu::LINE_BYTES).div_ceil(1_000_000))
+                ));
+            // Always a line, or the switch would move away from the mouse that clicks it.
+            let t = match self.edges_drawn {
+                d if d < n => format!("now {}, spread over the whole model", group(d)),
+                _ => "now all of them".into(),
+            };
+            ui.label(RichText::new(t).weak());
         }
     }
 
@@ -606,7 +645,7 @@ impl App {
                     .show(ui, |ui| {
                         for (k, v, c) in rows {
                             ui.label(RichText::new(k).weak());
-                            let mut t = RichText::new(v);
+                            let mut t = RichText::new(unbroken(v));
                             if let Some(c) = c {
                                 t = t.color(*c);
                             }
@@ -635,6 +674,19 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn numbers_keep_their_units() {
+        assert_eq!(
+            unbroken("PLA 9 g · PETG 10 g").replace('\u{a0}', "_"),
+            "PLA_9_g_· PETG_10_g"
+        );
+        assert_eq!(
+            unbroken("from the lowest corner (50 % · 23 % of the size)").replace('\u{a0}', "_"),
+            "from the lowest corner (50_%_· 23_% of the size)"
+        );
+        assert_eq!(unbroken("x 1.5  y 2"), "x 1.5  y 2");
+    }
 
     #[test]
     fn dates() {

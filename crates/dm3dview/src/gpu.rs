@@ -238,11 +238,17 @@ fn fs_wire(v: V) -> @location(0) vec4<f32> {
     return vec4<f32>(g.wire.rgb, 1.0);
 }
 
-// Defect edges as quads 3 pixels wide: `p` is this end, `n` the other end, uv.x the side
-// (-1 or 1), uv.y 1 at the second end; grid2.zw is the image size in pixels.
+// Defect edges as quads 3 pixels wide, one instance each: from `first` to `second`; uv.x the
+// side (-1 or 1), uv.y 1 at the second end; grid2.zw is the image size in pixels.
 @vertex
-fn vs_edge(@location(0) p: vec3<f32>, @location(1) n: vec3<f32>, @location(2) uv: vec2<f32>,
+fn vs_edge(@builtin(vertex_index) i: u32, @location(0) first: vec3<f32>,
+           @location(1) second: vec3<f32>, @location(2) unused: vec2<f32>,
            @location(3) c: vec4<f32>) -> V {
+    var q = array<vec2<f32>, 6>(vec2<f32>(-1.0, 0.0), vec2<f32>(1.0, 0.0), vec2<f32>(1.0, 1.0),
+                                vec2<f32>(-1.0, 0.0), vec2<f32>(1.0, 1.0), vec2<f32>(-1.0, 1.0));
+    let uv = q[i];
+    let p = mix(first, second, uv.y);   // this end
+    let n = mix(second, first, uv.y);   // the other one
     var o: V;
     o.n = vec3<f32>(0.0);
     o.uv = uv;
@@ -348,7 +354,7 @@ pub struct Renderer {
     globals_bg: wgpu::BindGroup,
     mat_layout: wgpu::BindGroupLayout,
     sampler: wgpu::Sampler,
-    /// Defect edges (see [`Renderer::set_edges`]): pipeline, quads, vertex count.
+    /// Defect edges (see [`Renderer::set_edges`]): pipeline, ends of each, how many.
     edge: wgpu::RenderPipeline,
     edges: Option<(wgpu::Buffer, u32)>,
     /// The edges of a CAD part, likewise.
@@ -424,12 +430,12 @@ impl Renderer {
         /// How a pipeline differs from drawing solid triangles.
         #[derive(Clone, Copy, PartialEq)]
         enum Kind {
-            Plain,
             /// Pushed back a little, so the wireframe sits on top.
             Solid,
             Wire,
             Glass,
             Points,
+            Lines,
             Count,
             Cap,
         }
@@ -439,7 +445,7 @@ impl Renderer {
         let pipeline = |layout: &wgpu::PipelineLayout, vs: &str, fs: &str, kind: Kind| {
             let buffers = [Some(wgpu::VertexBufferLayout {
                 array_stride: std::mem::size_of::<Vtx>() as u64,
-                step_mode: if kind == Kind::Points {
+                step_mode: if matches!(kind, Kind::Points | Kind::Lines) {
                     wgpu::VertexStepMode::Instance
                 } else {
                     wgpu::VertexStepMode::Vertex
@@ -511,7 +517,7 @@ impl Renderer {
             })
         };
         // The edges need no material: the layout with the globals only.
-        let edge = pipeline(&grid_layout, "vs_edge", "fs_edge", Kind::Plain);
+        let edge = pipeline(&grid_layout, "vs_edge", "fs_edge", Kind::Lines);
         let solid = pipeline(&layout, "vs", "fs", Kind::Solid);
         let count = pipeline(&layout, "vs", "fs_count", Kind::Count);
         let cap = pipeline(&grid_layout, "vs_cap", "fs_cap", Kind::Cap);
@@ -607,12 +613,13 @@ impl Renderer {
 
     /// The edges to draw over the model when asked to: open ones red, over-shared ones yellow.
     /// Replaces the previous set; an empty list removes them.
-    pub fn set_edges(&mut self, device: &wgpu::Device, edges: &[crate::analysis::DefectEdge]) {
+    /// Returns how many are drawn: all of them, unless the graphics card cannot hold so many.
+    pub fn set_edges(
+        &mut self,
+        device: &wgpu::Device,
+        edges: &[crate::analysis::DefectEdge],
+    ) -> usize {
         self.drawn = None;
-        if edges.is_empty() {
-            self.edges = None;
-            return;
-        }
         let color = |shared| {
             if shared {
                 [255, 205, 40, 255]
@@ -620,7 +627,10 @@ impl Renderer {
                 [255, 70, 50, 255]
             }
         };
-        self.edges = quads(device, edges.iter().map(|e| (e.a, e.b, color(e.shared))));
+        // The old ones first: both together may be too much.
+        self.edges = None;
+        self.edges = segments(device, edges.iter().map(|e| (e.a, e.b, color(e.shared))));
+        self.edges.as_ref().map_or(0, |e| e.1 as usize)
     }
 
     /// Uploads a new model (replacing the old one).
@@ -631,7 +641,7 @@ impl Renderer {
         m: &Model,
     ) -> Result<(), String> {
         self.edges = None;
-        self.lines = quads(
+        self.lines = segments(
             device,
             m.lines.iter().map(|l| (l[0], l[1], [22, 25, 32, 105])),
         );
@@ -891,7 +901,7 @@ impl Renderer {
                 pass.set_bind_group(0, &self.globals_bg, &[]);
                 pass.set_pipeline(&self.edge);
                 pass.set_vertex_buffer(0, vb.slice(..));
-                pass.draw(0..*n, 0..1);
+                pass.draw(0..6, 0..*n);
             }
             // The plate late: blended over the background, hidden behind the model.
             if g.grid2[0] > 0.5 {
@@ -1015,29 +1025,25 @@ fn above_zero() -> wgpu::StencilState {
     }
 }
 
-/// Lines with a width as triangles for the edge pipeline: ends and colour of each.
-fn quads(
+/// Memory of one line of the edge pipeline on the graphics card.
+pub const LINE_BYTES: usize = std::mem::size_of::<Vtx>();
+
+/// Lines with a width for the edge pipeline: ends and colour of each. As many as fit.
+fn segments(
     device: &wgpu::Device,
-    lines: impl ExactSizeIterator<Item = ([f32; 3], [f32; 3], [u8; 4])>,
+    lines: impl Iterator<Item = ([f32; 3], [f32; 3], [u8; 4])>,
 ) -> Option<(wgpu::Buffer, u32)> {
-    let mut v: Vec<Vtx> = Vec::with_capacity(lines.len() * 6);
-    for (a, b, color) in lines {
-        let at = |end: bool, side: f32| Vtx {
-            pos: if end { b } else { a },
-            normal: if end { a } else { b },
-            uv: [side, f32::from(u8::from(end))],
+    let most = device.limits().max_buffer_size / LINE_BYTES as u64;
+    let v: Vec<Vtx> = lines
+        .take(most.min(u64::from(u32::MAX)) as usize)
+        .map(|(a, b, color)| Vtx {
+            pos: a,
+            normal: b,
+            uv: [0.0; 2],
             color,
-        };
-        let q = [
-            at(false, -1.0),
-            at(false, 1.0),
-            at(true, 1.0),
-            at(true, -1.0),
-        ];
-        v.extend([q[0], q[1], q[2], q[0], q[2], q[3]]);
-    }
-    let size = std::mem::size_of_val(v.as_slice()) as u64;
-    if v.is_empty() || size > device.limits().max_buffer_size {
+        })
+        .collect();
+    if v.is_empty() {
         return None;
     }
     let vb = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {

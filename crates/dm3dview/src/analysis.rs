@@ -2,6 +2,8 @@
 //! (separate bodies, open edges and holes, non-manifold edges), which tell whether it is a
 //! closed solid a slicer can print.
 
+use std::sync::Arc;
+
 use glam::{DVec3, Vec3};
 use rayon::prelude::*;
 use rustc_hash::FxHashMap;
@@ -32,8 +34,8 @@ pub struct Analysis {
     pub centroid: Vec3,
     pub seconds: f64,
     /// The open and the over-shared edges themselves (file coordinates), to show on the model;
-    /// at most [`MAX_DEFECT_EDGES`], open ones first.
-    pub defects: Vec<DefectEdge>,
+    /// open ones first. Shared, as the panel copies the analysis for every picture.
+    pub defects: Arc<Vec<DefectEdge>>,
 }
 
 /// An edge that keeps the mesh from being a clean solid.
@@ -45,12 +47,24 @@ pub struct DefectEdge {
     pub shared: bool,
 }
 
-pub const MAX_DEFECT_EDGES: usize = 500_000;
+/// So many defect edges are drawn, unless the user wants all.
+pub const DEFECTS_DRAWN: usize = 500_000;
 
 impl Analysis {
     /// Closed and manifold: a solid with an inside and an outside.
     pub fn watertight(&self) -> bool {
         self.triangles > 0 && self.open_edges == 0 && self.nonmanifold_edges == 0
+    }
+
+    /// The defect edges to draw when there may be `most`: the open ones before the others, and
+    /// of what is too much a choice from everywhere, so that no side of the model looks clean.
+    pub fn defects_to_draw(&self, most: usize) -> Vec<DefectEdge> {
+        let (open, shared) = self
+            .defects
+            .split_at(self.open_edges.min(self.defects.len()));
+        let mut out = spread(open, most);
+        out.extend(spread(shared, most - out.len()));
+        out
     }
 
     /// Handles (tunnels through the body, like a mug's handle) of a closed surface.
@@ -64,6 +78,22 @@ impl Analysis {
 }
 
 struct Dsu(Vec<u32>);
+
+/// At most `most` of them: one from each of so many stretches of the same length. Not always
+/// the first of its stretch, or a regular mesh would show a pattern.
+fn spread(all: &[DefectEdge], most: usize) -> Vec<DefectEdge> {
+    if all.len() <= most {
+        return all.to_vec();
+    }
+    let at = |i: usize| (i as u128 * all.len() as u128 / most as u128) as usize;
+    (0..most)
+        .map(|i| {
+            let (from, to) = (at(i), at(i + 1));
+            let any = (i as u32).wrapping_mul(2_654_435_769) >> 8;
+            all[from + any as usize % (to - from)]
+        })
+        .collect()
+}
 
 impl Dsu {
     fn new(n: usize) -> Dsu {
@@ -168,6 +198,7 @@ pub fn analyze(m: &Model) -> Analysis {
 
 fn analyze_with(m: &Model, tol: Option<f64>) -> Analysis {
     let mut a = Analysis::default();
+    let mut defects = Vec::new();
     if m.points || m.indices.is_empty() {
         a.vertices = m.verts.len();
         return a;
@@ -262,7 +293,7 @@ fn analyze_with(m: &Model, tol: Option<f64>) -> Analysis {
             a.nonmanifold_edges += 1;
         }
         if n != 2 {
-            a.defects.push(DefectEdge {
+            defects.push(DefectEdge {
                 a: place[x as usize],
                 b: place[y as usize],
                 shared: n > 2,
@@ -270,12 +301,12 @@ fn analyze_with(m: &Model, tol: Option<f64>) -> Analysis {
         }
     }
     // Open edges first, then a fixed order.
-    a.defects.sort_unstable_by(|p, q| {
+    defects.sort_unstable_by(|p, q| {
         (p.shared, p.a, p.b)
             .partial_cmp(&(q.shared, q.a, q.b))
             .unwrap_or(std::cmp::Ordering::Equal)
     });
-    a.defects.truncate(MAX_DEFECT_EDGES);
+    a.defects = Arc::new(defects);
     let mut roots = rustc_hash::FxHashSet::default();
     for v in 0..a.vertices as u32 {
         if used[v as usize] {
@@ -323,6 +354,36 @@ mod tests {
         }
         m.finish();
         m
+    }
+
+    #[test]
+    fn too_many_defects_are_taken_from_everywhere() {
+        let edge = |x: usize, shared| DefectEdge {
+            a: [x as f32, 0.0, 0.0],
+            b: [x as f32, 1.0, 0.0],
+            shared,
+        };
+        let a = Analysis {
+            open_edges: 10,
+            nonmanifold_edges: 1000,
+            defects: Arc::new(
+                (0..10)
+                    .map(|x| edge(x, false))
+                    .chain((0..1000).map(|x| edge(x, true)))
+                    .collect(),
+            ),
+            ..Default::default()
+        };
+        assert_eq!(a.defects_to_draw(5000), *a.defects);
+        let d = a.defects_to_draw(110);
+        assert_eq!((d.len(), d.iter().filter(|e| !e.shared).count()), (110, 10));
+        // One in every tenth of the way.
+        for (i, e) in d[10..].iter().enumerate() {
+            assert_eq!(e.a[0] as usize / 10, i);
+        }
+        let d = a.defects_to_draw(4);
+        assert!(d.len() == 4 && d.iter().all(|e| !e.shared));
+        assert!(a.defects_to_draw(0).is_empty());
     }
 
     #[test]
