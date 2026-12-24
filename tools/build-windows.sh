@@ -7,6 +7,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 PATH="$HOME/.cargo/bin:$PATH"
+# Messages of the libraries would otherwise carry the name of this computer's user.
+export CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}/registry/src/="
+CARGO_ENCODED_RUSTFLAGS+=$'\x1f'"--remap-path-prefix=$PWD/target/="
 T=x86_64-pc-windows-gnu
 cargo build --profile dist -p dm3dview --target $T "$@"
 EXE=target/$T/dist/dm3DView.exe

@@ -4,7 +4,7 @@
 
 # dm3DView
 
-**A fast 3D model viewer for Linux**
+**A fast 3D model viewer for Linux and Windows**
 
 Created by **Marius Dalacu**
 
@@ -56,9 +56,22 @@ IGES, DWG and animations are not supported.
 
 ## Install
 
-You need Linux with a Vulkan or OpenGL driver, [Rust](https://rustup.rs) 1.95 or newer and a C and C++ compiler
-(`sudo apt install build-essential` on Debian and Ubuntu). The Open button uses `kdialog` or `zenity`; dropping a file on
-the window works without them.
+Download it from [Releases](https://github.com/mdalacu/dm3DView/releases/latest). It needs a 64-bit PC with a graphics
+driver for Vulkan, OpenGL or DirectX 12.
+
+**Windows 10 and 11:** unpack the `.zip` and start `dm3DView.exe`; there is nothing to install. The program is not signed,
+so Windows may warn you the first time: *More info*, then *Run anyway*. To open files with a double click, choose it once
+with *Open with*.
+
+**Linux** (glibc 2.17 or newer): unpack the `.tar.gz` and start `dm3DView`, or run `./install.sh`, which copies it to
+`/usr/local/bin` (it asks for your password for that) and makes it the program that opens 3D files.
+`./install.sh --uninstall` removes it again. The Open button uses `kdialog` or `zenity`; dropping a file on the window
+works without them.
+
+### Build it yourself
+
+You need Linux, [Rust](https://rustup.rs) 1.95 or newer and a C and C++ compiler (`sudo apt install build-essential` on
+Debian and Ubuntu).
 
 ```bash
 git clone https://github.com/mdalacu/dm3DView.git
@@ -66,8 +79,7 @@ cd dm3DView
 tools/install.sh
 ```
 
-The script builds the program, copies it to `/usr/local/bin` (it asks for your password for that) and makes it the
-program that opens 3D files. `tools/install.sh --uninstall` removes it again.
+The script builds the program and installs it as above. `tools/build-windows.sh` builds the one for Windows.
 
 To try it first, without installing anything:
 
@@ -99,7 +111,7 @@ dm3DView is written in Rust and draws with [wgpu](https://wgpu.rs) and [egui](ht
 reader is its own: each edge is turned into points once and shared by the faces on both sides, so a closed solid gives a
 closed mesh.
 
-It is developed and tested on Linux only. Found a file it does not open well? Please
+It is developed on Linux and also tried on Windows by a script. Found a file it does not open well? Please
 [open an issue](https://github.com/mdalacu/dm3DView/issues) and attach the file if you may share it.
 
 Copyright © 2026 Marius Dalacu, released under the [MIT licence](LICENSE).

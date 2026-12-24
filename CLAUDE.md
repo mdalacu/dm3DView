@@ -20,7 +20,8 @@ Fast 3D model viewer for Linux, also built for Windows: Rust, eframe/egui, wgpu.
   icon is in `tools/windows/`, made from `tools/dm3dview/dm3dview.svg`.
 - `tools/build-linux.sh`: builds `target/linux/dm3DView` for other people's computers, linked with glibc 2.17 (in
   `.sysroot/`) and refused if it asks for a newer one. A plain build runs only on systems as new as the one it was made on.
-- `tools/install.sh`: builds, installs to /usr/local/bin, registers the file types (`tools/dm3dview/`).
+- `tools/release.sh`: both of these as packages with the licences of all libraries, in `target/packages/`.
+- `tools/install.sh`: builds (or takes the program beside it, in a package), installs to /usr/local/bin, registers the file types (`tools/dm3dview/`).
 
 ## Decisions that are easy to undo by mistake
 

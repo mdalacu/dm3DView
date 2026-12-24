@@ -5,6 +5,10 @@ name: Windows
 
 on:
   workflow_dispatch:
+    inputs:
+      release:
+        description: Try the package of this release (its tag) instead of building the program
+        required: false
   push:
     branches: ["ci/**"]
 
@@ -13,6 +17,7 @@ permissions:
 
 jobs:
   build:
+    if: ${{ !inputs.release }}
     strategy:
       matrix:
         what: [program, tests]
@@ -60,13 +65,29 @@ jobs:
 
   windows:
     needs: build
+    if: ${{ !cancelled() && (needs.build.result == 'success' || inputs.release) }}
     runs-on: windows-2025
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
+        if: ${{ !inputs.release }}
         with:
           path: bin
+      - name: Package of the release
+        if: ${{ inputs.release }}
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.release }}
+        run: |
+          gh release download $env:TAG --pattern '*-windows-x86_64.zip' --pattern SHA256SUMS --dir package
+          $zip = Get-Item package/*.zip
+          $sum = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+          if (-not (Select-String -SimpleMatch "$sum  $($zip.Name)" package/SHA256SUMS)) { throw "the sum of $($zip.Name) is not in SHA256SUMS" }
+          Expand-Archive $zip unpacked
+          New-Item -ItemType Directory bin/program, bin/tests | Out-Null
+          Copy-Item unpacked/*/dm3DView.exe bin/program
       - name: Try it
         shell: pwsh
         run: tools/windows/ci.ps1

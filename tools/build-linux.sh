@@ -42,6 +42,8 @@ END
     mv .sysroot/new "$OLD"
 fi
 
+# Messages of the libraries would otherwise carry the name of this computer's user.
+export CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}/registry/src/="
 # Only the last step, the link, needs to know. The compiler still offers its own libstdc++, which
 # wants a newer glibc; the program does not use it, so that is no error.
 ARGS=(--sysroot="$OLD" -B"$OLD/usr/lib64" -L"$OLD/usr/lib64" -L"$OLD/lib64" -Wl,--allow-shlib-undefined)
